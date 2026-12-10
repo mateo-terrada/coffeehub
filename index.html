@@ -713,12 +713,21 @@ function renderInventory() {
         <input type="number" value="${S.settings.budget}" min="0" max="500" style="background:var(--s3);border:1px solid var(--bdr);color:var(--txt);border-radius:6px;padding:6px 10px;font-size:14px;width:75px;outline:none" onchange="S.settings.budget=+this.value;saveM();render()"> €
       </div>
       ${shopList.length===0 ? `<p style="color:var(--t3);font-size:13px">${tracked.length===0?'Agregá cafés al inventario primero.':'¡Todo el stock está completo!'}</p>` : `
-      ${shopList.map(it=>`<div class="sitem">
-        <div><div style="font-weight:600;font-size:13px">${esc(it.c.n)}</div>
-        <div style="font-size:12px;color:var(--t2)">${it.b} caja${it.b>1?'s':''} × €${(it.c.p*10).toFixed(2)} = <strong>€${it.cost.toFixed(2)}</strong></div></div>
+      ${shopList.map(it=>`<div class="sitem" style="cursor:pointer;opacity:${it.skip?.45:1}" onclick="toggleShop('${it.c.id}')">
+        <div style="display:flex;align-items:center;gap:10px">
+          <input type="checkbox" ${it.skip?'':'checked'} style="accent-color:var(--acc);width:16px;height:16px;pointer-events:none">
+          <div><div style="font-weight:600;font-size:13px;${it.skip?'text-decoration:line-through':''}">${esc(it.c.n)}</div>
+          <div style="font-size:12px;color:var(--t2)">${it.b} caja${it.b>1?'s':''} × €${(it.c.p*10).toFixed(2)} = <strong>€${it.cost.toFixed(2)}</strong></div></div>
+        </div>
         <span class="badge ${it.c.s}">${it.c.s}</span>
       </div>`).join('')}
-      <div class="stotal"><span>Total</span><span>€${shopList.reduce((s,i)=>s+i.cost,0).toFixed(2)} / €${S.settings.budget}</span></div>`}
+      ${(()=>{
+        const tot = shopList.filter(i=>!i.skip).reduce((s,i)=>s+i.cost,0);
+        const over = tot - S.settings.budget;
+        return `<div class="stotal"><span>Total</span><span style="${over>0?'color:var(--may)':''}">€${tot.toFixed(2)} / €${S.settings.budget}</span></div>
+        ${over>0?`<div style="font-size:12px;color:var(--may);text-align:right;margin-top:4px">€${over.toFixed(2)} sobre el crédito</div>`:`<div style="font-size:12px;color:var(--t3);text-align:right;margin-top:4px">€${(-over).toFixed(2)} de crédito restante</div>`}
+        <div style="font-size:11px;color:var(--t3);margin-top:8px">Tocá un café para sacarlo o volver a incluirlo en la compra.</div>`;
+      })()}`}
     </div>
     <div style="margin-top:16px;display:flex;justify-content:flex-end">
       <button class="btn ba" onclick="openAddInvModal()">+ Agregar café</button>
@@ -726,16 +735,15 @@ function renderInventory() {
 }
 
 function calcShop() {
-  let rem = S.settings.budget, list = [];
-  const needs = COFFEES.filter(c=>S.inventory[c.id]?.tracked&&c.p)
-    .map(c=>{const v=S.inventory[c.id];return{c,def:Math.max(0,v.min-v.boxes),bp:c.p*10};})
-    .filter(n=>n.def>0).sort((a,b)=>b.def-a.def);
-  for (const n of needs) {
-    if (rem<=0) break;
-    const b = Math.min(n.def, Math.floor(rem/n.bp));
-    if (b>0) { list.push({c:n.c,b,cost:b*n.bp}); rem-=b*n.bp; }
-  }
-  return list;
+  const skip = S.settings.skip || {};
+  return COFFEES.filter(c=>S.inventory[c.id]?.tracked&&c.p)
+    .map(c=>{const v=S.inventory[c.id];const b=Math.max(0,v.min-v.boxes);const bp=c.p*10;return{c,b,cost:b*bp,skip:!!skip[c.id]};})
+    .filter(n=>n.b>0).sort((a,b)=>b.b-a.b);
+}
+function toggleShop(id){
+  if(!S.settings.skip) S.settings.skip={};
+  if(S.settings.skip[id]) delete S.settings.skip[id]; else S.settings.skip[id]=true;
+  saveM(); render();
 }
 function chgBox(id,d){if(!S.inventory[id])return;S.inventory[id].boxes=Math.max(0,S.inventory[id].boxes+d);saveM();render();}
 function chgMin(id,d){if(!S.inventory[id])return;S.inventory[id].min=Math.max(0,S.inventory[id].min+d);saveM();render();}
